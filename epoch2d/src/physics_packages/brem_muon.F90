@@ -155,7 +155,7 @@ MODULE brem_muon
                 grid_num_density_ion)
 
             ! Update the photon optical depth
-            delta_opdep = part_ni * cross_sec * c * dt
+            delta_opdep = part_ni * cross_sec * c * dt * boost_muons
             photon%optical_depth_brem_muon = &
                 photon%optical_depth_brem_muon - delta_opdep
 
@@ -241,8 +241,8 @@ MODULE brem_muon
     muon%part_pos = photon%part_pos
 
     ! e- and e+ have the same weights as generating photon
-    antimuon%weight = photon%weight
-    muon%weight = photon%weight
+    antimuon%weight = photon%weight / boost_muons
+    muon%weight = photon%weight / boost_muons
 
     ! Calculate momentum magnitude going to each particle
     energy_mu_p = g4_gamma_plus * m_mu * c**2
@@ -275,9 +275,13 @@ MODULE brem_muon
     CALL add_particle_to_partlist(species_list(imuon)%attached_list, muon)
 
     ! Remove photon
-    CALL remove_particle_from_partlist(species_list(iphoton)%attached_list, &
-        photon)
-    CALL destroy_particle(photon)
+    IF (random() < 1.0_num / boost_muons) THEN
+      CALL remove_particle_from_partlist(species_list(iphoton)%attached_list, &
+          photon)
+      CALL destroy_particle(photon)
+    ELSE
+      photon%optical_depth_brem_muon = -LOG(random())
+    END IF
 
   END SUBROUTINE generate_pair
 
@@ -424,6 +428,15 @@ MODULE brem_muon
       ! Sample kinematic variables
       g4_gamma_plus = g4_x_plus * gamma_tot
       g4_gamma_minus = g4_x_minus * gamma_tot
+
+      ! Temporary fix for sampling issue - can rarely get gamma < 1
+      ! Should probably re-sample to do it correctly?
+      ! Is our sampling even right if a gamma < 1 for 464 MeV photon is allowed?
+      IF (g4_gamma_plus < 1.0_num .OR. g4_gamma_minus < 1.0_num) THEN
+        g4_gamma_plus = 0.5_num * gamma_tot
+        g4_gamma_minus = 0.5_num * gamma_tot
+      END IF
+
       g4_u = SQRT(1.0_num / g4_t - 1.0_num)
       psi_fac = 0.5_num * g4_rho * COS(g4_psi)
       g4_theta_plus = (g4_u + psi_fac) / g4_gamma_plus
