@@ -24,7 +24,7 @@
 ! Martinez, B., et al (2019). Phys. Plasmas, 26(10).
 
 MODULE brem_trident
-#ifdef BREM_TRIDENT
+#if defined(BREMSSTRAHLUNG) && defined(BREM_TRIDENT)
 
   USE partlist
   USE particles
@@ -286,8 +286,9 @@ CONTAINS
             IF (electron%optical_depth_brem_tri <= 0.0_num) THEN
               CALL generate_pair(electron, el_energy, el_p, &
                   brem_trident_electron_species, brem_trident_positron_species)
-                  electron%optical_depth_brem_tri = &
-                      LOG(1.0_num / (1.0_num - random()))
+              electron%optical_depth_brem_tri = &
+                  electron%optical_depth_brem_tri &
+                  + LOG(1.0_num / (1.0_num - random()))
             END IF
 
             electron => next_electron
