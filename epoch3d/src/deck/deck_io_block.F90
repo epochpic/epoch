@@ -634,19 +634,41 @@ CONTAINS
       elementselected = c_dump_part_work_z_total
 #endif
 
-  ! Spin: the name should match that defined in constants
+  ! Spin. The plain names (or with _cartesian suffix)
+  ! give the lab-frame spin of a lepton and the
+  ! Cartesian polarisation vector of a photon; the _rf (aliased _ref)
+  ! the stored vector: the rest-frame spin, or the Stokes vector on the
+  ! photon's reference axes. See user manual
 #ifdef SPIN
     ELSE IF (str_cmp(element, 'spin_x') &
-          .OR. str_cmp(element, 'polarisation_x')) THEN
+          .OR. str_cmp(element, 'spin_x_lab') &
+          .OR. str_cmp(element, 'polarisation_x') &
+          .OR. str_cmp(element, 'polarisation_x_cartesian')) THEN
       elementselected = c_dump_part_spin_x
 
     ELSE IF (str_cmp(element, 'spin_y') &
-          .OR. str_cmp(element, 'polarisation_y')) THEN
+          .OR. str_cmp(element, 'spin_y_lab') &
+          .OR. str_cmp(element, 'polarisation_y') &
+          .OR. str_cmp(element, 'polarisation_y_cartesian')) THEN
       elementselected = c_dump_part_spin_y
 
     ELSE IF (str_cmp(element, 'spin_z') &
-          .OR. str_cmp(element, 'polarisation_z')) THEN
+          .OR. str_cmp(element, 'spin_z_lab') &
+          .OR. str_cmp(element, 'polarisation_z') &
+          .OR. str_cmp(element, 'polarisation_z_cartesian')) THEN
       elementselected = c_dump_part_spin_z
+
+    ELSE IF (str_cmp(element, 'spin_x_rf') &
+          .OR. str_cmp(element, 'polarisation_x_ref')) THEN
+      elementselected = c_dump_part_spin_x_rf
+
+    ELSE IF (str_cmp(element, 'spin_y_rf') &
+          .OR. str_cmp(element, 'polarisation_y_ref')) THEN
+      elementselected = c_dump_part_spin_y_rf
+
+    ELSE IF (str_cmp(element, 'spin_z_rf') &
+          .OR. str_cmp(element, 'polarisation_z_ref')) THEN
+      elementselected = c_dump_part_spin_z_rf
 #endif
 
 
@@ -1195,14 +1217,14 @@ CONTAINS
          IOR(io_block%dumpmask(c_dump_part_work_z_total), c_io_restartable)
 #endif   
 
-    ! Spin
+    ! Spin: restarts need the stored vector, not the lab-frame one
 #ifdef SPIN
-    io_block%dumpmask(c_dump_part_spin_x) = &
-        IOR(io_block%dumpmask(c_dump_part_spin_x), c_io_restartable)
-    io_block%dumpmask(c_dump_part_spin_y) = &
-        IOR(io_block%dumpmask(c_dump_part_spin_y), c_io_restartable)
-    io_block%dumpmask(c_dump_part_spin_z) = &
-        IOR(io_block%dumpmask(c_dump_part_spin_z), c_io_restartable)
+    io_block%dumpmask(c_dump_part_spin_x_rf) = &
+        IOR(io_block%dumpmask(c_dump_part_spin_x_rf), c_io_restartable)
+    io_block%dumpmask(c_dump_part_spin_y_rf) = &
+        IOR(io_block%dumpmask(c_dump_part_spin_y_rf), c_io_restartable)
+    io_block%dumpmask(c_dump_part_spin_z_rf) = &
+        IOR(io_block%dumpmask(c_dump_part_spin_z_rf), c_io_restartable)
 #endif
 
     ! Persistent IDs
