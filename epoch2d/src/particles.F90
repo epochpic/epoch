@@ -528,7 +528,8 @@ CONTAINS
         !tau = 1.0_num / (1.0_num + taux2 + tauy2 + tauz2)
 
         ! the normalised velocity u = v/c at the half time step
-        ! note that gamma_mid is the gamma at half-time step, preserved from earlier
+        ! note that gamma_mid is the gamma at half-time step, preserved from
+        ! earlier
         !ux_avg = (((1.0_num + taux2 - tauy2 - tauz2) * uxm &
         !    + 2.0_num * ((tau_half_x * tau_half_y + tau_half_z) * uym &
         !    + (tau_half_x * tau_half_z - tau_half_y) * uzm)) * tau) / gamma_mid

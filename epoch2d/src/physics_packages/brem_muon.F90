@@ -320,7 +320,7 @@ MODULE brem_muon
     z_13 = z_ion ** (1.0_num / 3.0_num)
     inv_z_13 = 1.0_num / z_13
 
-    IF (z_ion == 1) THEN
+    IF (z_int == 1) THEN
       g4_b = 202.4_num
     ELSE
       g4_b = 183_num
