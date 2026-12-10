@@ -303,11 +303,15 @@ CONTAINS
         ! Apply scaling factor to electron bremsstrahlung cross sections for
         ! positron bremsstrahlung. This is an analytic approximation to the
         ! ratio of stopping powers between the two particle types:
-        ! Kim, L., 1986. Phys. Rev. A, 33(5)
+        ! Kim, L. et al., 1986. Phys. Rev. A, 33(5), 3002
+        ! (doi:10.1103/PhysRevA.33.3002)
         ! Approximation from the Geant4 Physics Reference Manual
+        ! The ratio is a function of T/Z^2, where T is the kinetic energy,
+        ! whereas e_table holds the total energy, so subtract the rest energy
         IF (positron_brem) THEN
           DO i = 1, size_t
-            ln_e = LOG(1.0_num + 1.0e6_num * brem_array(iz)%e_table(i) &
+            ln_e = LOG(1.0_num + 1.0e6_num &
+                * (brem_array(iz)%e_table(i) - m0c2) &
                 / (REAL(z_temp,num)**2*m0c2))
             ln_e2 = ln_e**2
             ln_e3 = ln_e2*ln_e
