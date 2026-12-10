@@ -645,7 +645,7 @@ CONTAINS
             ! optical depth
             IF (current%optical_depth_bremsstrahlung < 0.0_num) THEN
               CALL generate_photon(current, z_temp, &
-                  bremsstrahlung_photon_species)
+                  bremsstrahlung_photon_species, part_type)
               current%optical_depth_bremsstrahlung = reset_optical_depth()
             END IF
 
@@ -685,13 +685,13 @@ CONTAINS
     IF (spec == c_species_id_electron) THEN
       cross_sec_val = find_value_from_table_1d(part_e, &
           brem_array(brem_index)%size_t, brem_array(brem_index)%e_table, &
-          brem_array(brem_index)%cross_section, brem_array(brem_index)%state) &
-          * plasma_factor
+          brem_array(brem_index)%cross_section, &
+          brem_array(brem_index)%state_ele) * plasma_factor
     ELSE IF (spec == c_species_id_positron) THEN
       cross_sec_val = find_value_from_table_1d(part_e, &
           brem_array(brem_index)%size_t, brem_array(brem_index)%e_table, &
           brem_array(brem_index)%cross_section_pos, &
-          brem_array(brem_index)%state) * plasma_factor
+          brem_array(brem_index)%state_pos) * plasma_factor
     END IF
 
     delta_optical_depth = part_ni * cross_sec_val * part_v * dt &
@@ -749,10 +749,10 @@ CONTAINS
   ! angles drawn from the bremsstrahlung differential cross section (with
   ! brem_scatter). Electron recoil is applied if requested
 
-  SUBROUTINE generate_photon(electron, z, iphoton)
+  SUBROUTINE generate_photon(electron, z, iphoton, spec)
 
     TYPE(particle), POINTER :: electron
-    INTEGER, INTENT(IN) :: iphoton, z
+    INTEGER, INTENT(IN) :: iphoton, z, spec
     INTEGER :: brem_index
     REAL(num) :: dir_x, dir_y, dir_z, mag_p
     REAL(num) :: rand_temp, photon_energy, photon_p, part_e
@@ -771,10 +771,19 @@ CONTAINS
     ! Determine photon energy
     rand_temp = random()
     brem_index = z_to_index(z)
-    photon_energy = find_value_from_table_alt(part_e, rand_temp, &
-        brem_array(brem_index)%size_t, brem_array(brem_index)%size_k, &
-        brem_array(brem_index)%e_table, brem_array(brem_index)%k_table, &
-        brem_array(brem_index)%cdf_table, brem_array(brem_index)%state)
+    ! Use the same lookup state as the cross-section lookup for this particle
+    ! type, as both lookups update the cached x value
+    IF (spec == c_species_id_positron) THEN
+      photon_energy = find_value_from_table_alt(part_e, rand_temp, &
+          brem_array(brem_index)%size_t, brem_array(brem_index)%size_k, &
+          brem_array(brem_index)%e_table, brem_array(brem_index)%k_table, &
+          brem_array(brem_index)%cdf_table, brem_array(brem_index)%state_pos)
+    ELSE
+      photon_energy = find_value_from_table_alt(part_e, rand_temp, &
+          brem_array(brem_index)%size_t, brem_array(brem_index)%size_k, &
+          brem_array(brem_index)%e_table, brem_array(brem_index)%k_table, &
+          brem_array(brem_index)%cdf_table, brem_array(brem_index)%state_ele)
+    END IF
 
     ! Is this photon to be added into the simulation?
     add_photon = (photon_energy > photon_energy_min_bremsstrahlung &

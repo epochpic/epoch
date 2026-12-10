@@ -633,7 +633,9 @@ MODULE shared_data
     REAL(num), ALLOCATABLE :: cdf_table(:,:), k_table(:,:)
     REAL(num), ALLOCATABLE :: cross_section(:), cross_section_pos(:), e_table(:)
     INTEGER :: size_k, size_t
-    TYPE(interpolation_state) :: state
+    ! Lookup states, kept separate for electrons and positrons because the
+    ! cached value depends on which cross-section table was used
+    TYPE(interpolation_state) :: state_ele, state_pos
   END TYPE brem_tables
   TYPE(brem_tables), ALLOCATABLE :: brem_array(:)
   INTEGER, ALLOCATABLE :: z_values(:)
