@@ -115,29 +115,24 @@ CONTAINS
 
     TYPE(laser_block), INTENT(IN) :: laser
     LOGICAL, INTENT(IN) :: need_time
-    LOGICAL :: ok
     INTEGER :: mpi_err
 
-    ok = laser%n_tr1_points >= 2 .AND. laser%n_tr2_points >= 2 &
-        .AND. laser%profile_tr1_max > laser%profile_tr1_min &
-        .AND. laser%profile_tr2_max > laser%profile_tr2_min
-    IF (need_time) THEN
-      ok = ok .AND. laser%n_t_points >= 2 .AND. laser%t_end > laser%t_start
-    END IF
-    IF (ok) RETURN
-
-    IF (rank == 0) THEN
-      IF (need_time) THEN
-        PRINT *, 'ERROR: use_spatiotemporal_profile = T requires ' &
-            // 'n_transverse1_points, n_transverse2_points and ' &
-            // 'n_t_points (each >= 2), both pairs of transverse bounds ' &
-            // '(max > min) and t_start < t_end in the laser block.'
-      ELSE
-        PRINT *, 'ERROR: use_custom_profile = T requires ' &
-            // 'n_transverse1_points and n_transverse2_points ' &
-            // '(each >= 2) and both pairs of transverse bounds ' &
-            // '(max > min) in the laser block.'
-      END IF
+    IF (laser%n_tr1_points < 2) THEN
+      IF (rank == 0) PRINT *, 'ERROR: n_transverse1_points must be >= 2.'
+    ELSE IF (laser%n_tr2_points < 2) THEN
+      IF (rank == 0) PRINT *, 'ERROR: n_transverse2_points must be >= 2.'
+    ELSE IF (.NOT. (laser%profile_tr1_max > laser%profile_tr1_min)) THEN
+      IF (rank == 0) PRINT *, 'ERROR: profile_transverse1_max must be ' &
+          // 'greater than profile_transverse1_min.'
+    ELSE IF (.NOT. (laser%profile_tr2_max > laser%profile_tr2_min)) THEN
+      IF (rank == 0) PRINT *, 'ERROR: profile_transverse2_max must be ' &
+          // 'greater than profile_transverse2_min.'
+    ELSE IF (need_time .AND. laser%n_t_points < 2) THEN
+      IF (rank == 0) PRINT *, 'ERROR: n_t_points must be >= 2.'
+    ELSE IF (need_time .AND. .NOT. (laser%t_end > laser%t_start)) THEN
+      IF (rank == 0) PRINT *, 'ERROR: t_end must be greater than t_start.'
+    ELSE
+      RETURN
     END IF
     CALL MPI_ABORT(mpi_comm_world, 1, mpi_err)
 
