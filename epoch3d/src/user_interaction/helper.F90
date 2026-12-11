@@ -276,6 +276,9 @@ CONTAINS
     CALL MPI_ALLREDUCE(num_valid_cells_local, num_valid_cells_global, 1, &
         MPI_INTEGER8, MPI_SUM, comm, errcode)
 
+    ! No cells to place particles in
+    IF (num_valid_cells_global == 0) RETURN
+
     IF (species%npart_per_cell >= 0) THEN
       npart_per_cell_average = FLOOR(species%npart_per_cell, num)
     ELSE
