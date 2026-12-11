@@ -316,7 +316,8 @@ CONTAINS
     INTEGER(i8), INTENT(IN) :: bucket_count
     LOGICAL, INTENT(IN), OPTIONAL :: realloc
     TYPE(particle_id_inner_list), DIMENSION(:), ALLOCATABLE :: buckets_old
-    INTEGER :: local_count, ierr, ibuck, ipart, seed
+    INTEGER(i8) :: local_count
+    INTEGER :: ierr, ibuck, ipart, seed
     LOGICAL :: should_realloc
 
     should_realloc = .FALSE.
@@ -331,12 +332,12 @@ CONTAINS
     END IF
 
     IF (.NOT. ALLOCATED(this%buckets)) THEN
-      CALL MPI_ALLREDUCE(bucket_count, local_count, 1, MPI_INTEGER, MPI_MAX, &
-          comm, ierr)
+      CALL MPI_ALLREDUCE(bucket_count, local_count, 1, MPI_INTEGER8, &
+          MPI_MAX, comm, ierr)
 
       this%hash_gr = &
           INT(0.5_num * (SQRT(5.0_num) - 1.0_num) * REAL(local_count, num), i8)
-      local_count = MAX(local_count, 1000)
+      local_count = MAX(local_count, 1000_i8)
       this%count = 0
       this%id_chunk_size = id_global_chunk_size
 
@@ -344,10 +345,10 @@ CONTAINS
     ELSE
       IF (.NOT. should_realloc) RETURN
 
-      CALL MPI_ALLREDUCE(bucket_count, local_count, 1, MPI_INTEGER, MPI_MAX, &
-          comm, ierr)
+      CALL MPI_ALLREDUCE(bucket_count, local_count, 1, MPI_INTEGER8, &
+          MPI_MAX, comm, ierr)
 
-      local_count = MAX(local_count, 1000)
+      local_count = MAX(local_count, 1000_i8)
       IF (local_count == SIZE(this%buckets)) RETURN
 
       ALLOCATE(buckets_old(SIZE(this%buckets)), SOURCE = this%buckets)
