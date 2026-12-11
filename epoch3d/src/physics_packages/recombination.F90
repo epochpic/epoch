@@ -434,7 +434,7 @@ CONTAINS
 #ifndef PER_SPECIES_WEIGHT
       el_weight = electron%weight
 #endif
-      sum_we = sum_we + electron%weight
+      sum_we = sum_we + el_weight
       el_p2 = SUM(electron%part_p(:)**2)
       mean_el_p2 = mean_el_p2 + el_p2 * el_weight
       mean_el_pxe = mean_el_pxe + electron%part_p(1) &
