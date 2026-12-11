@@ -32,11 +32,20 @@ MODULE recombination
   USE calc_df
   USE collisions
   USE collision_ionise
+  USE utilities
 
   IMPLICIT NONE
 
   TYPE(interpolation_state), SAVE :: last_table_state_dr, last_table_state_rr
   TYPE(interpolation_state), SAVE :: last_table_state_ci
+  ! Out-of-range warnings for the table lookups
+  LOGICAL, PRIVATE :: rate_warning = .TRUE., ci_warning = .TRUE.
+  CHARACTER(LEN=*), PARAMETER, PRIVATE :: rate_text = &
+      'Electron temperature outside range of known values for ' &
+      // 'recombination data'
+  CHARACTER(LEN=*), PARAMETER, PRIVATE :: ci_text = &
+      'Electron energy outside the range of the three-body ' &
+      // 'recombination cross-section table.'
   REAL(num) :: alpha_j, el_ne
 
   ! Super-cycled time-step
@@ -498,17 +507,21 @@ CONTAINS
         ion_rate_rr = 0.0_num
         ion_rate_3br = 0.0_num
         IF (use_dielectronic_recombination) THEN
-          ion_rate_dr = find_value_from_table_1d_recombine(el_temp, &
+          ion_rate_dr = find_value_from_table_1d(el_temp, &
               species_list(ion_species)%recombine_array_size_dr, &
               species_list(ion_species)%recombine_temp_dr, &
-              species_list(ion_species)%recombine_rate_dr, last_table_state_dr)
+              species_list(ion_species)%recombine_rate_dr, &
+              last_table_state_dr, warning=rate_warning, &
+              warning_text=rate_text)
           recombine_rate = recombine_rate + ion_rate_dr
         END IF
         IF (use_radiative_recombination) THEN
-          ion_rate_rr = find_value_from_table_1d_recombine(el_temp, &
+          ion_rate_rr = find_value_from_table_1d(el_temp, &
               species_list(ion_species)%recombine_array_size_rr, &
               species_list(ion_species)%recombine_temp_rr, &
-              species_list(ion_species)%recombine_rate_rr, last_table_state_rr)
+              species_list(ion_species)%recombine_rate_rr, &
+              last_table_state_rr, warning=rate_warning, &
+              warning_text=rate_text)
           recombine_rate = recombine_rate + ion_rate_rr
         END IF
         IF (use_three_body_recombination) THEN
@@ -650,11 +663,11 @@ CONTAINS
 
           ! Calculate cross-section * ve, weighted to macro-weight
           el_ke = el_e - m0*c**2
-          sigma_ci_outer = find_value_from_table_1d_coll(el_ke, &
+          sigma_ci_outer = find_value_from_table_1d(el_ke, &
               sample_el_in, &
               species_list(recombined_species)%coll_ion_incident_ke, &
               species_list(recombined_species)%ci_outer_cross_sec, &
-              last_table_state_ci)
+              last_table_state_ci, warning=ci_warning, warning_text=ci_text)
           sigma_v_sum = sigma_v_sum + weight * el_v * sigma_ci_outer
 
           current=>current%next
@@ -707,105 +720,4 @@ CONTAINS
     rate_3br = num_dens_e * beta_j
 
   END FUNCTION
-
-
-
-  FUNCTION find_value_from_table_1d_recombine(x_in, nx, x, values, state)
-
-    ! For a pair of arrays, x and values, of size nx, this function returns the
-    ! interpolated value of "values" corresponding to x_in in the x array. This
-    ! uses linear interpolation, unlike in photons.F90 which is logarithmic
-
-    REAL(num) :: find_value_from_table_1d_recombine
-    REAL(num), INTENT(IN) :: x_in
-    INTEGER, INTENT(IN) :: nx
-    REAL(num), INTENT(IN) :: x(:), values(:)
-    TYPE(interpolation_state), INTENT(INOUT) :: state
-    REAL(num) :: fx, value_interp, xdif1, xdif2, xdifm
-    INTEGER :: i1, i2, im
-    LOGICAL, SAVE :: warning = .TRUE.
-    LOGICAL :: found
-
-    ! Scan through x to find correct row of table
-    i1 = state%ix1
-    i2 = state%ix2
-    found = .FALSE.
-    IF (i1 /= i2 .AND. i2 <= nx .AND. i1 < nx) THEN
-      xdif1 = x(i1) - x_in
-      xdif2 = x(i2) - x_in
-      IF (xdif1 * xdif2 < 0) THEN
-        found = .TRUE.
-      ELSE
-        i1 = MIN(state%ix1+1,nx)
-        i2 = MIN(state%ix2+1,nx)
-        xdif1 = x(i1) - x_in
-        xdif2 = x(i2) - x_in
-        IF (xdif1 * xdif2 < 0) THEN
-          found = .TRUE.
-        ELSE
-          i1 = MAX(state%ix1-1,1)
-          i2 = MAX(state%ix2-1,1)
-          xdif1 = x(i1) - x_in
-          xdif2 = x(i2) - x_in
-          IF (xdif1 * xdif2 < 0) THEN
-            found = .TRUE.
-          END IF
-        END IF
-      END IF
-    END IF
-
-    IF (.NOT.found) THEN
-      ! Scan through x to find correct row of table
-      i1 = 1
-      i2 = nx
-      xdif1 = x(i1) - x_in
-      xdif2 = x(i2) - x_in
-      IF (xdif1 * xdif2 < 0) THEN
-        ! Use bisection to find the nearest cell
-        DO
-          im = (i1 + i2) / 2
-          xdifm = x(im) - x_in
-          IF (xdif1 * xdifm < 0) THEN
-            i2 = im
-          ELSE
-            i1 = im
-            xdif1 = xdifm
-          END IF
-          IF (i2 - i1 == 1) EXIT
-        END DO
-        found = .TRUE.
-      END IF
-    END IF
-
-    IF (found) THEN
-      ! Interpolate in x to find fraction between the cells
-      fx = (x_in - x(i1)) / (x(i2) - x(i1))
-      state%ix1 = i1
-      state%ix2 = i2
-    ELSE
-      IF (warning .AND. rank == 0) THEN
-        PRINT*,'*** WARNING ***'
-        PRINT*,'Electron temperature outside range of known values for ', &
-            'recombination data'
-        PRINT*,'Using rate at limit of table. No more warnings will be issued.'
-        warning = .FALSE.
-      END IF
-      ! Our x_in value falls outside of the x array - truncate the value
-      IF (xdif1 >= 0) THEN
-        fx = 0.0_num
-      ELSE
-        fx = 1.0_num
-      END IF
-      state%ix1 = 1
-      state%ix2 = 1
-    END IF
-
-    ! Corresponding number from value array, a fraction fx between i1 and i2
-    value_interp = (1.0_num - fx) * values(i1) + fx * values(i2)
-    find_value_from_table_1d_recombine = value_interp
-    state%x = x_in
-    state%val1d = find_value_from_table_1d_recombine
-
-  END FUNCTION find_value_from_table_1d_recombine
-
 END MODULE recombination
