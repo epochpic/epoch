@@ -219,6 +219,7 @@ CONTAINS
       ELSE
         coulomb_log_auto = .FALSE.
         coulomb_log = as_real_print(value, element, errcode)
+        IF (coulomb_log <= 0.0_num) errcode = c_err_bad_value
       END IF
       RETURN
     END IF
