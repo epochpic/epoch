@@ -266,6 +266,9 @@ CONTAINS
     CALL MPI_ALLREDUCE(num_valid_cells_local, num_valid_cells_global, 1, &
         MPI_INTEGER8, MPI_SUM, comm, errcode)
 
+    ! No cells to place particles in
+    IF (num_valid_cells_global == 0) RETURN
+
     IF (species%npart_per_cell >= 0) THEN
       npart_per_cell_average = FLOOR(species%npart_per_cell, num)
     ELSE
@@ -459,8 +462,8 @@ CONTAINS
               // 'where particles may'
           WRITE(*,*) 'validly be placed for species "' // TRIM(species%name) &
               // '". ', 'Code will now terminate.'
-          CALL abort_code(c_err_bad_setup)
         END IF
+        CALL abort_code(c_err_bad_setup)
       END IF
 
       valid_cell_frac = REAL(num_valid_cells_local, num) &
