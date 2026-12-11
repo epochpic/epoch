@@ -24,6 +24,7 @@ MODULE collision_ionise
   USE calc_df
   USE collisions
   USE prefetch
+  USE utilities
 
   IMPLICIT NONE
 
@@ -39,6 +40,10 @@ MODULE collision_ionise
   INTEGER, PARAMETER :: sample_el_in = 100
   INTEGER, PARAMETER :: sample_el_out = 20
   TYPE(interpolation_state), SAVE :: last_state
+  LOGICAL, PRIVATE :: lookup_warning = .TRUE.
+  CHARACTER(LEN=*), PARAMETER, PRIVATE :: lookup_text = &
+      'Electron energy outside the range of the collisional ' &
+      // 'ionisation cross-section table.'
 
   ! Saved variables for Lorentz transforms
   REAL(num) :: rot_y, cos_y, sin_y, rot_z, cos_z, sin_z, ion_p2, gamma_i, beta_i
@@ -1000,9 +1005,10 @@ CONTAINS
         END IF
 
         ! Find electron impact ionisation cross section (eiics)
-        eiics = find_value_from_table_1d_coll(el_ke_i, sample_el_in, &
+        eiics = find_value_from_table_1d(el_ke_i, sample_el_in, &
             species_list(ion_species)%coll_ion_incident_ke, &
-            species_list(ion_species)%coll_ion_cross_sec, last_state)
+            species_list(ion_species)%coll_ion_cross_sec, last_state, &
+            warning=lookup_warning, warning_text=lookup_text)
 
         ! Probability of ionisation from a real electron (not macro-electron)
         ionise_prob = 1.0_num - EXP(- n_i * eiics * el_v_i * dt_ci)
@@ -1285,107 +1291,6 @@ CONTAINS
 #endif
 
   END SUBROUTINE generate_secondary_electron
-
-
-
-  FUNCTION find_value_from_table_1d_coll(x_in, nx, x, values, state)
-
-    ! For a pair of arrays, x and values, of size nx, this function returns the
-    ! interpolated value of "values" corresponding to x_in in the x array. This
-    ! uses linear interpolation, unlike in photons.F90 which is logarithmic
-
-    REAL(num) :: find_value_from_table_1d_coll
-    REAL(num), INTENT(IN) :: x_in
-    INTEGER, INTENT(IN) :: nx
-    REAL(num), INTENT(IN) :: x(:), values(:)
-    TYPE(interpolation_state), INTENT(INOUT) :: state
-    REAL(num) :: fx, value_interp, xdif1, xdif2, xdifm
-    INTEGER :: i1, i2, im
-    LOGICAL, SAVE :: warning = .TRUE.
-    LOGICAL :: found
-
-    ! Scan through x to find correct row of table
-    i1 = state%ix1
-    i2 = state%ix2
-    found = .FALSE.
-    IF (i1 /= i2) THEN
-      xdif1 = x(i1) - x_in
-      xdif2 = x(i2) - x_in
-      IF (xdif1 * xdif2 < 0) THEN
-        found = .TRUE.
-      ELSE
-        i1 = MIN(state%ix1+1,nx)
-        i2 = MIN(state%ix2+1,nx)
-        xdif1 = x(i1) - x_in
-        xdif2 = x(i2) - x_in
-        IF (xdif1 * xdif2 < 0) THEN
-          found = .TRUE.
-        ELSE
-          i1 = MAX(state%ix1-1,1)
-          i2 = MAX(state%ix2-1,1)
-          xdif1 = x(i1) - x_in
-          xdif2 = x(i2) - x_in
-          IF (xdif1 * xdif2 < 0) THEN
-            found = .TRUE.
-          END IF
-        END IF
-      END IF
-    END IF
-
-    IF (.NOT.found) THEN
-      ! Scan through x to find correct row of table
-      i1 = 1
-      i2 = nx
-      xdif1 = x(i1) - x_in
-      xdif2 = x(i2) - x_in
-      IF (xdif1 * xdif2 < 0) THEN
-        ! Use bisection to find the nearest cell
-        DO
-          im = (i1 + i2) / 2
-          xdifm = x(im) - x_in
-          IF (xdif1 * xdifm < 0) THEN
-            i2 = im
-          ELSE
-            i1 = im
-            xdif1 = xdifm
-          END IF
-          IF (i2 - i1 == 1) EXIT
-        END DO
-        found = .TRUE.
-      END IF
-    END IF
-
-    IF (found) THEN
-      ! Interpolate in x to find fraction between the cells
-      fx = (x_in - x(i1)) / (x(i2) - x(i1))
-      state%ix1 = i1
-      state%ix2 = i2
-    ELSE
-      IF (warning .AND. rank == 0) THEN
-        PRINT*,'*** WARNING ***'
-        PRINT*,'Argument to "find_value_from_table_1d_coll" in ', &
-            'collision_ionise.F90 outside the range of the table.'
-        PRINT*,'Using truncated value. No more warnings will be issued.'
-        warning = .FALSE.
-      END IF
-      ! Our x_in value falls outside of the x array - truncate the value
-      IF (xdif1 >= 0) THEN
-        fx = 0.0_num
-      ELSE
-        fx = 1.0_num
-      END IF
-      state%ix1 = 1
-      state%ix2 = 1
-    END IF
-
-    ! Corresponding number from value array, a fraction fx between i1 and i2
-    value_interp = (1.0_num - fx) * values(i1) + fx * values(i2)
-    find_value_from_table_1d_coll = value_interp
-    state%x = x_in
-    state%val1d = find_value_from_table_1d_coll
-
-  END FUNCTION find_value_from_table_1d_coll
-
 
 
   FUNCTION find_value_from_table_2d_coll(x_in, p_value, nx, ny, x, y, p_table, &

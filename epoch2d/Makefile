@@ -454,10 +454,11 @@ bethe_heitler.o: bethe_heitler.F90 calc_df.o partlist.o particles.o setup.o
 boundary.o: boundary.F90 injectors.o laser.o mpi_subtype_control.o \
   particle_id_hash.o particle_temperature.o partlist.o utilities.o
 bremsstrahlung.o: bremsstrahlung.F90 bethe_heitler.o calc_df.o particles.o \
-	partlist.o setup.o
+	partlist.o setup.o utilities.o
 calc_df.o: calc_df.F90 boundary.o
 collisions.o: collisions.F90 calc_df.o prefetch.o
-collision_ionise.o: collision_ionise.F90 calc_df.o collisions.o prefetch.o
+collision_ionise.o: collision_ionise.F90 calc_df.o collisions.o prefetch.o \
+	utilities.o
 constants.o: constants.F90 $(SDFMOD)
 current_smooth.o: current_smooth.F90 boundary.o constants.o shape_functions.o
 custom_deck.o: custom_deck.f90 constants.o
@@ -540,7 +541,8 @@ photons.o: photons.F90 collisions.o partlist.o utilities.o
 prefetch.o: prefetch.F90 shared_data.o
 probes.o: probes.F90 partlist.o $(SDFMOD)
 random_generator.o: random_generator.f90
-recombination.o: recombination.F90 calc_df.o collisions.o collision_ionise.o
+recombination.o: recombination.F90 calc_df.o collisions.o collision_ionise.o \
+	utilities.o
 redblack_module.o: redblack_module.f90 partlist.o
 secondary_list.o: secondary_list.F90 boundary.o
 setup.o: setup.F90 balance.o boundary.o constants.o fields.o helper.o \

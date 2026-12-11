@@ -25,6 +25,11 @@ MODULE photons
   REAL(num), PRIVATE :: sig2cdt_dV_lbw
   REAL(num), PRIVATE :: cdt_dV
   REAL(num), PRIVATE :: i_LBW_amp_factor
+  ! Out-of-range warning for the QED table lookups
+  LOGICAL, PRIVATE :: lookup_warning = .TRUE.
+  CHARACTER(LEN=*), PARAMETER, PRIVATE :: lookup_text = &
+      'Argument to a QED table lookup in photons.F90 outside the ' &
+      // 'range of the table.'
   SAVE
   REAL(num) :: part_pos_global, gamma_global, eta_global
 
@@ -633,8 +638,8 @@ CONTAINS
     REAL(num), INTENT(IN) :: eta, gamma_rel
     REAL(num) :: hsokolov
 
-    hsokolov = find_value_from_table_1d(eta, n_sample_h, log_hsokolov(:,1), &
-        log_hsokolov(:,2))
+    hsokolov = find_value_from_table_1d_log10(eta, n_sample_h, &
+        log_hsokolov(:,1), log_hsokolov(:,2), lookup_warning, lookup_text)
 
     delta_optical_depth = dt * eta * alpha_f * SQRT(3.0_num) * hsokolov &
         / (2.0_num * pi * tau_c * gamma_rel)
@@ -650,8 +655,8 @@ CONTAINS
     REAL(num), INTENT(IN) :: eta, gamma_rel
     REAL(num) :: omegahat
 
-    omegahat = find_value_from_table_1d(eta, n_sample_t, log_omegahat(:,1), &
-        log_omegahat(:,2))
+    omegahat = find_value_from_table_1d_log10(eta, n_sample_t, &
+        log_omegahat(:,1), log_omegahat(:,2), lookup_warning, lookup_text)
 
     delta_optical_depth_tri = dt * eta * alpha_f**2 * 0.64_num * omegahat &
         / (2.0_num * pi * tau_c * gamma_rel)
@@ -667,8 +672,8 @@ CONTAINS
     REAL(num), INTENT(IN) :: chi_val, part_e
     REAL(num) :: tpair
 
-    tpair = find_value_from_table_1d(chi_val, n_sample_t, log_tpair(:,1), &
-        log_tpair(:,2))
+    tpair = find_value_from_table_1d_log10(chi_val, n_sample_t, &
+        log_tpair(:,1), log_tpair(:,2), lookup_warning, lookup_text)
 
     delta_optical_depth_photon = dt / tau_c * alpha_f / part_e * chi_val * tpair
 
@@ -1116,61 +1121,6 @@ CONTAINS
         new_positron)
 
   END SUBROUTINE generate_pair_tri
-
-
-
-  FUNCTION find_value_from_table_1d(x_in, nx, x, values)
-
-    REAL(num) :: find_value_from_table_1d
-    REAL(num), INTENT(IN) :: x_in
-    INTEGER, INTENT(IN) :: nx
-    REAL(num), INTENT(IN) :: x(nx), values(nx)
-    REAL(num) :: fx, x_value, value_interp, xdif1, xdif2, xdifm
-    INTEGER :: i1, i2, im
-    LOGICAL, SAVE :: warning = .TRUE.
-
-    x_value = LOG10(MAX(x_in,c_tiny))
-
-    i1 = 1
-    i2 = nx
-    xdif1 = x(i1) - x_value
-    xdif2 = x(i2) - x_value
-    IF (xdif1 * xdif2 < 0) THEN
-      ! Use bisection to find the nearest cell
-      DO
-        im = (i1 + i2) / 2
-        xdifm = x(im) - x_value
-        IF (xdif1 * xdifm < 0) THEN
-          i2 = im
-        ELSE
-          i1 = im
-          xdif1 = xdifm
-        END IF
-        IF (i2 - i1 == 1) EXIT
-      END DO
-      ! Interpolate in x
-      fx = (x_value - x(i1)) / (x(i2) - x(i1))
-    ELSE
-      IF (warning .AND. rank == 0) THEN
-        PRINT*,'*** WARNING ***'
-        PRINT*,'Argument to "find_value_from_table_1d" outside the range ', &
-            'of the table.'
-        PRINT*,'Using truncated value. No more warnings will be issued.'
-        warning = .FALSE.
-      END IF
-      IF (xdif1 >= 0) THEN
-        fx = 0.0_num
-      ELSE
-        fx = 1.0_num
-      END IF
-    END IF
-
-    value_interp = (1.0_num - fx) * values(i1) + fx * values(i2)
-
-    find_value_from_table_1d = 10.0_num**value_interp
-
-  END FUNCTION find_value_from_table_1d
-
 
 
   FUNCTION find_value_from_table_alt(x_in, p_value, nx, ny, x, y, p_table)

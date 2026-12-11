@@ -29,6 +29,7 @@ MODULE utilities
 
   PUBLIC :: erf_func
   PUBLIC :: abort_code, grow_array, get_free_lun
+  PUBLIC :: find_value_from_table_1d, find_value_from_table_1d_log10
   PUBLIC :: setup_grid_x
 
 CONTAINS
@@ -377,5 +378,177 @@ CONTAINS
     dir_max_local(1) = x_max_local
 
   END SUBROUTINE setup_grid_x
+
+
+
+  !----------------------------------------------------------------------------
+  ! Linearly interpolate a table of values(x) at x = x_in. The x array must be
+  ! in strictly increasing order. If x_in lies outside the table, the value at
+  ! the nearest end of the table is returned and a warning is printed once.
+  !
+  ! state        Optional. Remembers the interval found by the last call, so
+  !              the next search can start there. It is only used as a hint,
+  !              so one state may be shared between tables.
+  ! reuse_value  Optional, default .FALSE.. If .TRUE., and x_in equals the
+  !              x_in of the last call with this state (to a relative
+  !              tolerance of 1e-10), return the last value without a search.
+  !              Only set this if the state is only ever used with one table.
+  !              Ignored if state is absent.
+  ! warning      Optional flag owned by the caller. The out-of-range warning
+  !              is printed only if it is .TRUE., and it is then set to
+  !              .FALSE.. If absent, a flag shared by all such calls is used.
+  ! warning_text Optional description of the lookup, printed in the warning.
+  !----------------------------------------------------------------------------
+
+  FUNCTION find_value_from_table_1d(x_in, nx, x, values, state, reuse_value, &
+      warning, warning_text)
+
+    REAL(num) :: find_value_from_table_1d
+    REAL(num), INTENT(IN) :: x_in
+    INTEGER, INTENT(IN) :: nx
+    REAL(num), INTENT(IN) :: x(:), values(:)
+    TYPE(interpolation_state), INTENT(INOUT), OPTIONAL :: state
+    LOGICAL, INTENT(IN), OPTIONAL :: reuse_value
+    LOGICAL, INTENT(INOUT), OPTIONAL :: warning
+    CHARACTER(LEN=*), INTENT(IN), OPTIONAL :: warning_text
+    LOGICAL, SAVE :: default_warning = .TRUE.
+    LOGICAL :: reuse
+    REAL(num) :: fx, value_interp
+    INTEGER :: i1, i2, im
+
+    reuse = .FALSE.
+    IF (PRESENT(reuse_value)) reuse = reuse_value
+
+    IF (PRESENT(state) .AND. reuse) THEN
+      ! Compare without dividing by x_in: state%x starts at HUGE, so
+      ! (state%x - x_in) / x_in would overflow
+      IF (ABS(state%x - x_in) < 1e-10_num * ABS(x_in)) THEN
+        find_value_from_table_1d = state%val1d
+        RETURN
+      END IF
+    END IF
+
+    IF (nx < 2) THEN
+      find_value_from_table_1d = values(1)
+      RETURN
+    END IF
+
+    IF (x_in >= x(1) .AND. x_in <= x(nx)) THEN
+      ! Find i1 with x(i1) <= x_in <= x(i1+1). First try the interval found
+      ! by the last call and its neighbours
+      i1 = 0
+      IF (PRESENT(state)) THEN
+        IF (in_table_interval(state%ix1, x_in, nx, x)) THEN
+          i1 = state%ix1
+        ELSE IF (in_table_interval(state%ix1 + 1, x_in, nx, x)) THEN
+          i1 = state%ix1 + 1
+        ELSE IF (in_table_interval(state%ix1 - 1, x_in, nx, x)) THEN
+          i1 = state%ix1 - 1
+        END IF
+      END IF
+
+      IF (i1 == 0) THEN
+        ! Bisection, keeping x(i1) <= x_in <= x(i2)
+        i1 = 1
+        i2 = nx
+        DO WHILE (i2 - i1 > 1)
+          im = (i1 + i2) / 2
+          IF (x(im) <= x_in) THEN
+            i1 = im
+          ELSE
+            i2 = im
+          END IF
+        END DO
+      END IF
+
+      fx = (x_in - x(i1)) / (x(i1+1) - x(i1))
+    ELSE
+      IF (PRESENT(warning)) THEN
+        IF (warning .AND. rank == 0) THEN
+          CALL table_range_warning(warning_text)
+          warning = .FALSE.
+        END IF
+      ELSE IF (default_warning .AND. rank == 0) THEN
+        CALL table_range_warning(warning_text)
+        default_warning = .FALSE.
+      END IF
+
+      ! Truncate to the value at the nearest end of the table
+      IF (x_in > x(nx)) THEN
+        i1 = nx - 1
+        fx = 1.0_num
+      ELSE
+        i1 = 1
+        fx = 0.0_num
+      END IF
+    END IF
+
+    value_interp = (1.0_num - fx) * values(i1) + fx * values(i1+1)
+    find_value_from_table_1d = value_interp
+
+    IF (PRESENT(state)) THEN
+      state%x = x_in
+      state%val1d = value_interp
+      state%ix1 = i1
+      state%ix2 = i1 + 1
+    END IF
+
+  END FUNCTION find_value_from_table_1d
+
+
+
+  ! As find_value_from_table_1d, for a table that holds log10(x) and
+  ! log10(values). x_in and the result are not logarithms
+
+  FUNCTION find_value_from_table_1d_log10(x_in, nx, x, values, warning, &
+      warning_text)
+
+    REAL(num) :: find_value_from_table_1d_log10
+    REAL(num), INTENT(IN) :: x_in
+    INTEGER, INTENT(IN) :: nx
+    REAL(num), INTENT(IN) :: x(:), values(:)
+    LOGICAL, INTENT(INOUT), OPTIONAL :: warning
+    CHARACTER(LEN=*), INTENT(IN), OPTIONAL :: warning_text
+
+    find_value_from_table_1d_log10 = 10.0_num**find_value_from_table_1d( &
+        LOG10(MAX(x_in, c_tiny)), nx, x, values, warning=warning, &
+        warning_text=warning_text)
+
+  END FUNCTION find_value_from_table_1d_log10
+
+
+
+  ! True if x(i) <= x_in <= x(i+1), and false if i is not a valid interval
+
+  FUNCTION in_table_interval(i, x_in, nx, x)
+
+    LOGICAL :: in_table_interval
+    INTEGER, INTENT(IN) :: i, nx
+    REAL(num), INTENT(IN) :: x_in
+    REAL(num), INTENT(IN) :: x(:)
+
+    in_table_interval = .FALSE.
+    IF (i < 1 .OR. i >= nx) RETURN
+    in_table_interval = (x(i) <= x_in .AND. x_in <= x(i+1))
+
+  END FUNCTION in_table_interval
+
+
+
+  SUBROUTINE table_range_warning(warning_text)
+
+    CHARACTER(LEN=*), INTENT(IN), OPTIONAL :: warning_text
+
+    PRINT*,'*** WARNING ***'
+    IF (PRESENT(warning_text)) THEN
+      PRINT*,warning_text
+    ELSE
+      PRINT*,'Argument to "find_value_from_table_1d" outside the range ', &
+          'of the table.'
+    END IF
+    PRINT*,'Using the value at the end of the table. No more warnings will ', &
+        'be issued.'
+
+  END SUBROUTINE table_range_warning
 
 END MODULE utilities
