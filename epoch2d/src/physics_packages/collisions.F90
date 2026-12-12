@@ -305,13 +305,16 @@ CONTAINS
       p1_norm = p1 / mc0
       p2_norm = p2 / mc0
 
-      ! Two stationary particles can't collide, so don't try
-      IF (DOT_PRODUCT(p1_norm, p1_norm) < eps &
-          .AND. DOT_PRODUCT(p2_norm, p2_norm) < eps) CYCLE
-
-      ! Ditto for two particles with the same momentum
-      vc = (p1_norm - p2_norm)
-      IF (DOT_PRODUCT(vc, vc) < eps) CYCLE
+      ! Skip pairs that can't collide: both stationary, or same momentum.
+      ! Advance to the next pair before skipping.
+      vc = p1_norm - p2_norm
+      IF ((DOT_PRODUCT(p1_norm, p1_norm) < eps &
+          .AND. DOT_PRODUCT(p2_norm, p2_norm) < eps) &
+          .OR. DOT_PRODUCT(vc, vc) < eps) THEN
+        current => impact%next
+        impact => current%next
+        CYCLE
+      END IF
 
       ! Pre-collision energies
       e1 = c * SQRT(DOT_PRODUCT(p1, p1) + (m1 * c)**2)
@@ -528,13 +531,16 @@ CONTAINS
       p1_norm = p1 / m0
       p2_norm = p2 / m0
 
-      ! Two stationary particles can't collide, so don't try
-      IF (DOT_PRODUCT(p1_norm, p1_norm) < eps &
-          .AND. DOT_PRODUCT(p2_norm, p2_norm) < eps) CYCLE
-
-      ! Ditto for two particles with the same momentum
-      vc = (p1_norm - p2_norm)
-      IF (DOT_PRODUCT(vc, vc) < eps) CYCLE
+      ! Skip pairs that can't collide: both stationary, or same momentum.
+      ! Advance to the next pair before skipping.
+      vc = p1_norm - p2_norm
+      IF ((DOT_PRODUCT(p1_norm, p1_norm) < eps &
+          .AND. DOT_PRODUCT(p2_norm, p2_norm) < eps) &
+          .OR. DOT_PRODUCT(vc, vc) < eps) THEN
+        current => impact%next
+        impact => current%next
+        CYCLE
+      END IF
 
       p1_norm = p1 / m1
       gm1 = SQRT(DOT_PRODUCT(p1_norm, p1_norm) + 1.0_num) * m1
@@ -760,13 +766,16 @@ CONTAINS
         p1_norm = p1 / mc0
         p2_norm = p2 / mc0
 
-        ! Two stationary particles can't collide, so don't try
-        IF (DOT_PRODUCT(p1_norm, p1_norm) < eps &
-            .AND. DOT_PRODUCT(p2_norm, p2_norm) < eps) CYCLE
-
-        ! Ditto for two particles with the same momentum
-        vc = (p1_norm - p2_norm)
-        IF (DOT_PRODUCT(vc, vc) < eps) CYCLE
+        ! Skip pairs that can't collide: both stationary, or same momentum.
+        ! Advance to the next pair before skipping.
+        vc = p1_norm - p2_norm
+        IF ((DOT_PRODUCT(p1_norm, p1_norm) < eps &
+            .AND. DOT_PRODUCT(p2_norm, p2_norm) < eps) &
+            .OR. DOT_PRODUCT(vc, vc) < eps) THEN
+          current => current%next
+          impact => impact%next
+          CYCLE
+        END IF
 
         ! Pre-collision energies
         e1 = c * SQRT(DOT_PRODUCT(p1, p1) + (m1 * c)**2)
@@ -990,13 +999,16 @@ CONTAINS
         p1_norm = p1 / m0
         p2_norm = p2 / m0
 
-        ! Two stationary particles can't collide, so don't try
-        IF (DOT_PRODUCT(p1_norm, p1_norm) < eps &
-            .AND. DOT_PRODUCT(p2_norm, p2_norm) < eps) CYCLE
-
-        ! Ditto for two particles with the same momentum
-        vc = (p1_norm - p2_norm)
-        IF (DOT_PRODUCT(vc, vc) < eps) CYCLE
+        ! Skip pairs that can't collide: both stationary, or same momentum.
+        ! Advance to the next pair before skipping.
+        vc = p1_norm - p2_norm
+        IF ((DOT_PRODUCT(p1_norm, p1_norm) < eps &
+            .AND. DOT_PRODUCT(p2_norm, p2_norm) < eps) &
+            .OR. DOT_PRODUCT(vc, vc) < eps) THEN
+          current => current%next
+          impact => impact%next
+          CYCLE
+        END IF
 
         p1_norm = p1 / m1
         gm1 = SQRT(DOT_PRODUCT(p1_norm, p1_norm) + 1.0_num) * m1
