@@ -264,15 +264,15 @@ CONTAINS
     ! Number of collisions
     pcount = icount / 2 + MOD(icount, 2_i8)
 
+    ! temporarily join tail to the head of the list to make it circular
+    p_list%tail%next => p_list%head
+
 #ifdef PER_SPECIES_WEIGHT
     np = icount * weight
     ! Factor of 2 due to intra species collisions
     ! See Section 4.1 of Nanbu
     factor = user_factor / (pcount * weight * 2.0_num)
 #else
-    ! temporarily join tail to the head of the list to make it circular
-    p_list%tail%next => p_list%head
-
     current => p_list%head
     impact => current%next
     DO k = 1, pcount
@@ -483,14 +483,14 @@ CONTAINS
     ! Number of collisions
     pcount = icount / 2 + MOD(icount, 2_i8)
 
+    ! temporarily join tail to the head of the list to make it circular
+    p_list%tail%next => p_list%head
+
 #ifdef PER_SPECIES_WEIGHT
     ! Factor of 2 due to intra species collisions
     ! See Section 4.1 of Nanbu
     factor = user_factor / (pcount * weight * 2.0_num)
 #else
-    ! temporarily join tail to the head of the list to make it circular
-    p_list%tail%next => p_list%head
-
     current => p_list%head
     impact => current%next
     DO k = 1, pcount
