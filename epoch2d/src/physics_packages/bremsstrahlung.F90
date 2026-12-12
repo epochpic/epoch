@@ -20,8 +20,15 @@ MODULE bremsstrahlung
   USE calc_df
   USE setup
   USE bethe_heitler
+  USE utilities
 
   IMPLICIT NONE
+
+  ! Out-of-range warning for the cross-section table lookups
+  LOGICAL, PRIVATE :: lookup_warning = .TRUE.
+  CHARACTER(LEN=*), PARAMETER, PRIVATE :: lookup_text = &
+      'Particle energy outside the range of the bremsstrahlung ' &
+      // 'cross-section table.'
 
 CONTAINS
 
@@ -687,12 +694,14 @@ CONTAINS
       cross_sec_val = find_value_from_table_1d(part_e, &
           brem_array(brem_index)%size_t, brem_array(brem_index)%e_table, &
           brem_array(brem_index)%cross_section, &
-          brem_array(brem_index)%state_ele) * plasma_factor
+          brem_array(brem_index)%state_ele, reuse_value=.TRUE., &
+          warning=lookup_warning, warning_text=lookup_text) * plasma_factor
     ELSE IF (spec == c_species_id_positron) THEN
       cross_sec_val = find_value_from_table_1d(part_e, &
           brem_array(brem_index)%size_t, brem_array(brem_index)%e_table, &
           brem_array(brem_index)%cross_section_pos, &
-          brem_array(brem_index)%state_pos) * plasma_factor
+          brem_array(brem_index)%state_pos, reuse_value=.TRUE., &
+          warning=lookup_warning, warning_text=lookup_text) * plasma_factor
     END IF
 
     delta_optical_depth = part_ni * cross_sec_val * part_v * dt &
@@ -885,115 +894,6 @@ CONTAINS
 
 
 
-  ! For a pair of arrays, x and values, of size nx, this function returns the
-  ! interpolated value of "values" corresponding to x_in in the x array. This
-  ! uses linear interpolation, unlike in photons.F90 which is logarithmic
-
-  FUNCTION find_value_from_table_1d(x_in, nx, x, values, state)
-
-    REAL(num) :: find_value_from_table_1d
-    REAL(num), INTENT(IN) :: x_in
-    INTEGER, INTENT(IN) :: nx
-    REAL(num), INTENT(IN) :: x(:), values(:)
-    TYPE(interpolation_state), INTENT(INOUT) :: state
-    REAL(num) :: fx, value_interp, xdif1, xdif2, xdifm
-    INTEGER :: i1, i2, im
-    LOGICAL, SAVE :: warning = .TRUE.
-    LOGICAL :: found
-
-    ! If x_in matches the x_in of the last state, return the last value
-    ! Check fractional difference
-    IF (ABS(x_in) > 0.0_num) THEN
-      IF (ABS((state%x - x_in)/x_in) < 1e-10_num) THEN
-        find_value_from_table_1d = state%val1d
-        RETURN
-      END IF
-    END IF
-
-    ! Scan through x to find correct row of table
-    i1 = state%ix1
-    i2 = state%ix2
-    found = .FALSE.
-    IF (i1 /= i2) THEN
-      xdif1 = x(i1) - x_in
-      xdif2 = x(i2) - x_in
-      IF (xdif1 * xdif2 < 0) THEN
-        found = .TRUE.
-      ELSE
-        i1 = MIN(state%ix1+1,nx)
-        i2 = MIN(state%ix2+1,nx)
-        xdif1 = x(i1) - x_in
-        xdif2 = x(i2) - x_in
-        IF (xdif1 * xdif2 < 0) THEN
-          found = .TRUE.
-        ELSE
-          i1 = MAX(state%ix1-1,1)
-          i2 = MAX(state%ix2-1,1)
-          xdif1 = x(i1) - x_in
-          xdif2 = x(i2) - x_in
-          IF (xdif1 * xdif2 < 0) THEN
-            found = .TRUE.
-          END IF
-        END IF
-      END IF
-    END IF
-
-    IF (.NOT.found) THEN
-      ! Scan through x to find correct row of table
-      i1 = 1
-      i2 = nx
-      xdif1 = x(i1) - x_in
-      xdif2 = x(i2) - x_in
-      IF (xdif1 * xdif2 < 0) THEN
-        ! Use bisection to find the nearest cell
-        DO
-          im = (i1 + i2) / 2
-          xdifm = x(im) - x_in
-          IF (xdif1 * xdifm < 0) THEN
-            i2 = im
-          ELSE
-            i1 = im
-            xdif1 = xdifm
-          END IF
-          IF (i2 - i1 == 1) EXIT
-        END DO
-        found = .TRUE.
-      END IF
-    END IF
-
-    IF (found) THEN
-      ! Interpolate in x to find fraction between the cells
-      fx = (x_in - x(i1)) / (x(i2) - x(i1))
-      state%ix1 = i1
-      state%ix2 = i2
-    ELSE
-      IF (warning .AND. rank == 0) THEN
-        PRINT*,'*** WARNING ***'
-        PRINT*,'Argument to "find_value_from_table_1d" in ', &
-            'bremsstrahlung.F90 outside the range of the table.'
-        PRINT*,'Using truncated value. No more warnings will be issued.'
-        warning = .FALSE.
-      END IF
-      ! Our x_in value falls outside of the x array - truncate the value
-      IF (xdif1 >= 0) THEN
-        fx = 0.0_num
-      ELSE
-        fx = 1.0_num
-      END IF
-      state%ix1 = 1
-      state%ix2 = 1
-    END IF
-
-    ! Corresponding number from value array, a fraction fx between i1 and i2
-    value_interp = (1.0_num - fx) * values(i1) + fx * values(i2)
-    find_value_from_table_1d = value_interp
-    state%x = x_in
-    state%val1d = find_value_from_table_1d
-
-  END FUNCTION find_value_from_table_1d
-
-
-
   ! For each element of x, we have a 1D array of y values and a 1D array of P
   ! values, such that the 1D array x has a corresponding 2D array of y and P.
   ! The P values represent the cumulative probability of finding a particular y
@@ -1014,14 +914,13 @@ CONTAINS
     LOGICAL, SAVE :: warning = .TRUE.
     LOGICAL :: found
 
-    ! If x_in and p_value match previous values, then return previous value
-    IF (ABS(x_in) > 0.0_num .AND. ABS(p_value) > 0.0_num) THEN
-      ! Calculate fractional differences
-      IF (ABS((state%x - x_in)/x_in) < 1e-10_num &
-          .AND. ABS((state%y - p_value)/p_value) < 1e-10_num) THEN
-        find_value_from_table_alt = state%val2d
-        RETURN
-      END IF
+    ! If x_in and p_value match previous values, then return previous value.
+    ! Compare without dividing by x_in or p_value: state%x and state%y start
+    ! at HUGE, so (state%x - x_in) / x_in would overflow
+    IF (ABS(state%x - x_in) < 1e-10_num * ABS(x_in) &
+        .AND. ABS(state%y - p_value) < 1e-10_num * ABS(p_value)) THEN
+      find_value_from_table_alt = state%val2d
+      RETURN
     END IF
 
     ! Scan through x to find correct row of table
