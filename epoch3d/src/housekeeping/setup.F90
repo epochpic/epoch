@@ -650,7 +650,8 @@ CONTAINS
 
         ic => species_list(ispecies)%initial_conditions
 
-        fac1 = q0**2 / species_list(ispecies)%mass / epsilon0
+        fac1 = species_list(ispecies)%charge**2 / species_list(ispecies)%mass &
+            / epsilon0
         fac2 = 3.0_num * k_max**2 * kb / species_list(ispecies)%mass
         IF (ic%density_max > 0) THEN
           DO iz = 1, nz
