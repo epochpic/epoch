@@ -570,10 +570,6 @@ CONTAINS
               current%optical_depth - delta_optical_depth(eta, gamma_rel)
           ENDIF
 
-#ifdef TRIDENT_PHOTONS
-          current%optical_depth_tri = current%optical_depth_tri &
-              - delta_optical_depth_tri(eta, gamma_rel)
-#endif
           ! If optical depth dropped below zero generate photon...
           IF (current%optical_depth < 0.0_num) THEN
             CALL generate_photon(current, photon_species, eta)
@@ -582,11 +578,16 @@ CONTAINS
           END IF
 
 #ifdef TRIDENT_PHOTONS
-          IF (current%optical_depth_tri < 0.0_num) THEN
-            CALL generate_pair_tri(current, trident_electron_species, &
-                trident_positron_species)
-            ! ... and reset optical depth
-            current%optical_depth_tri = reset_optical_depth()
+          ! Trident pairs are only produced if pair production is enabled
+          IF (produce_pairs) THEN
+            current%optical_depth_tri = current%optical_depth_tri &
+                - delta_optical_depth_tri(eta, gamma_rel)
+            IF (current%optical_depth_tri < 0.0_num) THEN
+              CALL generate_pair_tri(current, trident_electron_species, &
+                  trident_positron_species)
+              ! ... and reset optical depth
+              current%optical_depth_tri = reset_optical_depth()
+            END IF
           END IF
 #endif
           current => current%next
