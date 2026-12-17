@@ -521,6 +521,8 @@ CONTAINS
 
     ! Identify the plasma frequency (Bohm-Gross dispersion relation)
     ! Note that this doesn't get strongly relativistic plasmas right
+    ! The leapfrog particle push is unstable for omega * dt > 2
+    ! (Birdsall & Langdon, Plasma Physics via Computer Simulation, Sec. 4-2)
     DO ispecies = 1, n_species
       IF (species_list(ispecies)%species_type /= c_species_id_photon) THEN
         CALL setup_ic_density(ispecies)
@@ -537,7 +539,7 @@ CONTAINS
                 + fac2 * MAXVAL(species_temp(ix,:))
             IF (omega2 <= c_tiny) CYCLE
             omega = SQRT(omega2)
-            IF (2.0_num * pi / omega < min_dt) min_dt = 2.0_num * pi / omega
+            IF (2.0_num / omega < min_dt) min_dt = 2.0_num / omega
           END DO ! ix
         ELSE
           DO ix = 1, nx
@@ -545,7 +547,7 @@ CONTAINS
                 + fac2 * MAXVAL(species_temp(ix,:))
             IF (omega2 <= c_tiny) CYCLE
             omega = SQRT(omega2)
-            IF (2.0_num * pi / omega < min_dt) min_dt = 2.0_num * pi / omega
+            IF (2.0_num / omega < min_dt) min_dt = 2.0_num / omega
           END DO ! ix
         END IF
       END IF
@@ -553,8 +555,6 @@ CONTAINS
 
     CALL MPI_ALLREDUCE(min_dt, dt_plasma_frequency, 1, mpireal, MPI_MIN, &
         comm, errcode)
-    ! Must resolve plasma frequency
-    dt_plasma_frequency = dt_plasma_frequency / 2.0_num
 
   END SUBROUTINE set_plasma_frequency_dt
 
