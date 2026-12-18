@@ -609,7 +609,7 @@ CONTAINS
               - delta_optical_depth_photon(chi_val, part_e)
           ! If optical depth dropped below zero generate pair...
           IF (current%optical_depth < 0.0_num) THEN
-            CALL generate_pair(current, chi_val, photon_species, &
+            CALL generate_pair(current, chi_val, ispecies, &
                 breit_wheeler_electron_species, breit_wheeler_positron_species)
           END IF
           current => next_pt
