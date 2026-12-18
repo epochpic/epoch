@@ -303,6 +303,7 @@ CONTAINS
       species_ionise_limit(n_species) = n_secondary_limit
       auto_electrons(n_species) = unique_electrons
       bc_particle_array(:, n_species) = species_bc_particle
+      dumpmask_array(n_species) = species_dumpmask
       release_species(n_species) = release_species_list
     END IF
 
