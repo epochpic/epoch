@@ -43,6 +43,10 @@ MODULE diagnostics
   CHARACTER(LEN=*), PARAMETER :: stop_file = 'STOP'
   CHARACTER(LEN=*), PARAMETER :: stop_file_nodump = 'STOP_NODUMP'
   CHARACTER(LEN=*), PARAMETER :: request_dump_file = 'DUMP'
+  ! Direction codes for ekflux/poynt_flux components, in output order
+  ! (x_max, y_max, z_max, x_min, y_min, z_min)
+  INTEGER, DIMENSION(6), PARAMETER :: flux_directions = &
+      (/c_dir_x, c_dir_y, c_dir_z, -c_dir_x, -c_dir_y, -c_dir_z/)
 
   TYPE(sdf_file_handle) :: sdf_handle
   INTEGER(i8), ALLOCATABLE :: species_offset(:)
@@ -230,8 +234,6 @@ CONTAINS
     CHARACTER(LEN=1), DIMENSION(3) :: dim_tags = (/'x', 'y', 'z'/)
     CHARACTER(LEN=5), DIMENSION(6) :: dir_tags = &
         (/'x_max', 'y_max', 'z_max', 'x_min', 'y_min', 'z_min'/)
-    INTEGER, DIMENSION(6) :: fluxdir = &
-        (/c_dir_x, c_dir_y, c_dir_z, -c_dir_x, -c_dir_y, -c_dir_z/)
 
     ! Clean-up any cached RNG state
     CALL random_flush_cache
@@ -743,12 +745,13 @@ CONTAINS
 
         CALL write_nspecies_field(c_dump_ekflux, code, &
             'ekflux', 'Particle_Energy_Flux', 'W/m^2', &
-            c_stagger_cell_centre, calc_ekflux, array, fluxdir, dir_tags)
+            c_stagger_cell_centre, calc_ekflux, array, flux_directions, &
+            dir_tags)
 
         CALL write_nspecies_field(c_dump_poynt_flux, code, &
             'poynt_flux', 'Poynting Flux', 'W/m^2', &
-            c_stagger_cell_centre, calc_poynt_flux, array, fluxdir(1:3), &
-            dim_tags)
+            c_stagger_cell_centre, calc_poynt_flux, array, &
+            flux_directions(1:3), dim_tags)
 
         CALL write_nspecies_field(c_dump_cou_log, code, &
             'cou_log', 'Coulomb Logarithm', 'dimensionless', &
@@ -1557,8 +1560,8 @@ CONTAINS
         ALLOCATE(array(1-ng:nx+ng))
         DO ispecies = 1, n_species_local
           is = (ispecies - 1) / nd - avg%species_sum / nd + 1
-          idir = ispecies - avg%species_sum - (is - 1) * nd
-          CALL calc_ekflux(array, is, idir)
+          idir = MODULO(ispecies - 1, nd) + 1
+          CALL calc_ekflux(array, is, flux_directions(idir))
           avg%r4array(:,ispecies) = avg%r4array(:,ispecies) &
               + REAL(array * dt, r4)
         END DO
@@ -1697,8 +1700,8 @@ CONTAINS
         ALLOCATE(array(1-ng:nx+ng))
         DO ispecies = 1, n_species_local
           is = (ispecies - 1) / nd - avg%species_sum / nd + 1
-          idir = ispecies - avg%species_sum - (is - 1) * nd
-          CALL calc_ekflux(array, is, idir)
+          idir = MODULO(ispecies - 1, nd) + 1
+          CALL calc_ekflux(array, is, flux_directions(idir))
           avg%array(:,ispecies) = avg%array(:,ispecies) + array * dt
         END DO
         DEALLOCATE(array)
